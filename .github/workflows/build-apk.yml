@@ -1,0 +1,38 @@
+name: Build OpenWrt 25.12 APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_arch:
+        description: 'OpenWrt SDK container tag (e.g. mediatek-filogic-openwrt-25.12)'
+        required: true
+        default: 'mediatek-filogic-openwrt-25.12'
+
+jobs:
+  build:
+    name: Build luci-app-ptb (.apk)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile with OpenWrt 25.12 SDK
+        uses: openwrt/gh-action-sdk@main
+        env:
+          ARCH: ${{ github.event.inputs.sdk_arch || 'mediatek-filogic-openwrt-25.12' }}
+          FEEDNAME: ptb
+          PACKAGES: luci-app-ptb
+
+      - name: Collect APK packages
+        run: |
+          mkdir -p "${{ github.workspace }}/apk-output"
+          find bin/packages -type f -name '*ptb*.apk' -exec cp -v {} "${{ github.workspace }}/apk-output/" \;
+          ls -lh "${{ github.workspace }}/apk-output"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-ptb-openwrt-25.12-apk
+          path: ${{ github.workspace }}/apk-output/*.apk
+          retention-days: 3

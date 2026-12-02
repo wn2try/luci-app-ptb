@@ -1,0 +1,9 @@
+bin/
+build_dir/
+staging_dir/
+tmp/
+logs/
+*.apk
+*.ipk
+*.swp
+.DS_Store
