@@ -664,14 +664,23 @@ return view.extend({
 			}
 		}, _('Save', 'ptb'));
 
-		var toolbar = E('div', { 'class': 'ptb-toolbar' }, [
-			E('div', { 'class': 'ptb-btn-group' }, [
-				btnEnable,
-				btnDisable,
-				btnUpdate
-			]),
-			E('span', { 'class': 'ptb-toolbar-spacer', 'aria-hidden': 'true' }),
-			btnSave
+		var toolbar = E('div', { 'class': 'cbi-section ptb-toolbar' }, [
+			E('div', { 'class': 'cbi-section-node' }, [
+				E('div', { 'class': 'cbi-value ptb-toolbar-value' }, [
+					E('label', { 'class': 'cbi-value-title', 'aria-hidden': 'true' }),
+					E('div', { 'class': 'cbi-value-field' }, [
+						E('div', { 'class': 'ptb-toolbar-controls' }, [
+							E('div', { 'class': 'ptb-btn-group' }, [
+								btnEnable,
+								btnDisable,
+								btnUpdate
+							]),
+							E('span', { 'class': 'ptb-toolbar-spacer', 'aria-hidden': 'true' }),
+							btnSave
+						])
+					])
+				])
+			])
 		]);
 
 		// Build 2.3 & 2.4 Mode Radio
