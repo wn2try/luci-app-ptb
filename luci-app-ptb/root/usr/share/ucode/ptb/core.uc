@@ -6,6 +6,14 @@ import { cursor } from 'uci';
 const COMMENT_PREFIX = 'ptb-bypass-mac-';
 const STATE_DIR = '/var/run/ptb';
 const STATE_FILE = '/var/run/ptb/state.json';
+const VALID_FAMILIES = {
+	inet: true,
+	ip: true,
+	ip6: true,
+	arp: true,
+	bridge: true,
+	netdev: true
+};
 
 function ensure_state_dir() {
 	if (!fs.stat('/var/run'))
@@ -52,15 +60,55 @@ function normalize_mac(mac) {
 	return s;
 }
 
-function normalize_chain(chain) {
-	if (type(chain) != 'string')
+function shell_quote(s) {
+	return "'" + replace('' + s, "'", "'\\''") + "'";
+}
+
+function is_valid_ident(s) {
+	return (type(s) == 'string' && length(s) > 0 && length(s) <= 128 && match(s, /^[a-zA-Z0-9_.-]+$/));
+}
+
+function parse_chain_target(raw) {
+	if (type(raw) != 'string')
 		return null;
-	let s = trim(chain);
-	if (length(s) == 0 || length(s) > 128)
+	let s = trim(raw);
+	if (length(s) == 0 || length(s) > 300)
 		return null;
-	if (!match(s, /^[a-zA-Z0-9_.-]+$/))
+
+	let parts = split(s, /\s+/);
+	let family, table, chain;
+	if (length(parts) == 1) {
+		family = 'inet';
+		table = 'fw4';
+		chain = parts[0];
+	} else if (length(parts) == 2) {
+		family = 'inet';
+		table = parts[0];
+		chain = parts[1];
+	} else if (length(parts) == 3) {
+		family = lc(parts[0]);
+		table = parts[1];
+		chain = parts[2];
+	} else {
 		return null;
-	return s;
+	}
+
+	if (!exists(VALID_FAMILIES, family))
+		return null;
+	if (!is_valid_ident(table) || !is_valid_ident(chain))
+		return null;
+
+	return {
+		family: family,
+		table: table,
+		chain: chain,
+		key: sprintf('%s %s %s', family, table, chain)
+	};
+}
+
+function normalize_chain_target(raw) {
+	let parsed = parse_chain_target(raw);
+	return parsed ? parsed.key : null;
 }
 
 function normalize_comment(comment) {
@@ -107,9 +155,9 @@ export function validate_config(input, require_nonempty) {
 	let raw_chains = (type(input.chains) == 'array') ? input.chains : [];
 	let chains = [];
 	for (let c in raw_chains) {
-		let nc = normalize_chain(c);
+		let nc = normalize_chain_target(c);
 		if (!nc)
-			return { ok: false, error: sprintf('Invalid chain name: %s', '' + c) };
+			return { ok: false, error: sprintf('Invalid table/chain target: %s', '' + c) };
 		push(chains, nc);
 	}
 	chains = dedup_array(chains);
@@ -122,7 +170,7 @@ export function validate_config(input, require_nonempty) {
 		if (length(macs) == 0)
 			return { ok: false, error: 'At least one MAC address is required' };
 		if (length(chains) == 0)
-			return { ok: false, error: 'At least one nftables chain name is required' };
+			return { ok: false, error: 'At least one nftables table/chain is required' };
 		if (length(comment) == 0)
 			comment = 'default';
 	}
@@ -160,7 +208,7 @@ export function load_uci_config() {
 	}
 	let chains = [];
 	for (let c in to_array(ctx.get('ptb', 'main', 'chain'))) {
-		let nc = normalize_chain(c);
+		let nc = normalize_chain_target(c);
 		if (nc)
 			push(chains, nc);
 	}
@@ -209,30 +257,45 @@ function set_uci_enabled(enabled_flag) {
 	ctx.commit('ptb');
 }
 
-export function inspect_fw4() {
+export function inspect_nft() {
 	let fw4_available = (fs.stat('/sbin/fw4') !== null);
 	let nft_bin = (fs.stat('/usr/sbin/nft') !== null || fs.stat('/sbin/nft') !== null);
 
 	let ver_res = run_cmd('nft --version');
 	let nft_version = ver_res.ok ? ver_res.output : '';
 
-	let list_res = run_cmd('nft -j -a list table inet fw4');
+	let list_res = run_cmd('nft -j -a -t list ruleset');
+	if (!list_res.ok)
+		list_res = run_cmd('nft -j -a list ruleset');
+
+	let table_chains = {};
 	let existing_chains = [];
 	let active_rules = [];
-	let table_exists = list_res.ok;
+	let ruleset_ok = list_res.ok;
 
 	if (list_res.ok && length(list_res.output) > 0) {
 		try {
 			let parsed = json(list_res.output);
 			let items = (parsed && type(parsed.nftables) == 'array') ? parsed.nftables : [];
 			for (let item in items) {
-				if (item.chain && item.chain.family == 'inet' && item.chain.table == 'fw4' && item.chain.name) {
-					push(existing_chains, item.chain.name);
-				} else if (item.rule && item.rule.family == 'inet' && item.rule.table == 'fw4') {
+				if (item.table && item.table.family && item.table.name) {
+					let tkey = sprintf('%s %s', item.table.family, item.table.name);
+					if (!exists(table_chains, tkey))
+						table_chains[tkey] = [];
+				} else if (item.chain && item.chain.family && item.chain.table && item.chain.name) {
+					let tkey = sprintf('%s %s', item.chain.family, item.chain.table);
+					if (!exists(table_chains, tkey))
+						table_chains[tkey] = [];
+					push(table_chains[tkey], item.chain.name);
+					push(existing_chains, sprintf('%s %s %s', item.chain.family, item.chain.table, item.chain.name));
+				} else if (item.rule && item.rule.family && item.rule.table && item.rule.chain) {
 					let cmt = item.rule.comment;
 					if (type(cmt) == 'string' && index(cmt, COMMENT_PREFIX) == 0) {
 						push(active_rules, {
+							family: item.rule.family,
+							table: item.rule.table,
 							chain: item.rule.chain,
+							target: sprintf('%s %s %s', item.rule.family, item.rule.table, item.rule.chain),
 							handle: item.rule.handle,
 							comment: cmt,
 							expr: item.rule.expr
@@ -241,29 +304,51 @@ export function inspect_fw4() {
 				}
 			}
 		} catch (e) {
-			table_exists = false;
+			ruleset_ok = false;
 		}
 	}
 
+	let existing_tables = keys(table_chains);
+	sort(existing_tables, (a, b) => {
+		if (a == 'inet fw4' && b != 'inet fw4')
+			return -1;
+		if (b == 'inet fw4' && a != 'inet fw4')
+			return 1;
+		return (a < b) ? -1 : ((a > b) ? 1 : 0);
+	});
+	for (let tkey in existing_tables)
+		table_chains[tkey] = dedup_array(table_chains[tkey]);
+
 	return {
-		fw4_available: fw4_available || table_exists,
+		fw4_available: fw4_available || exists(table_chains, 'inet fw4'),
 		nft_available: nft_bin || ver_res.ok,
+		ruleset_ok: ruleset_ok,
 		nft_version: nft_version,
-		table_exists: table_exists,
+		table_exists: length(existing_tables) > 0,
+		existing_tables: existing_tables,
+		table_chains: table_chains,
 		existing_chains: dedup_array(existing_chains),
 		active_rules: active_rules
 	};
 };
 
-function delete_all_rules() {
-	let fw = inspect_fw4();
+export function inspect_fw4() {
+	return inspect_nft();
+};
+
+function delete_all_rules(nft_info) {
+	let nft = nft_info || inspect_nft();
 	let commands = [];
 	let errors = [];
 
-	for (let r in fw.active_rules) {
-		let disp = sprintf('nft delete rule inet fw4 %s handle %d', r.chain, r.handle);
+	for (let r in nft.active_rules) {
+		let disp = sprintf('nft delete rule %s %s %s handle %d', r.family, r.table, r.chain, r.handle);
+		let exec_cmd = sprintf(
+			'nft delete rule %s %s %s handle %d',
+			shell_quote(r.family), shell_quote(r.table), shell_quote(r.chain), r.handle
+		);
 		push(commands, disp);
-		let res = run_cmd(disp);
+		let res = run_cmd(exec_cmd);
 		if (!res.ok)
 			push(errors, sprintf('%s -> %s', disp, res.output));
 	}
@@ -271,25 +356,31 @@ function delete_all_rules() {
 	return {
 		commands: commands,
 		errors: errors,
-		deleted_count: length(fw.active_rules)
+		deleted_count: length(nft.active_rules)
 	};
 }
 
-function insert_rules(cfg, chains) {
+function insert_rules(cfg, chain_keys) {
 	let commands = [];
 	let errors = [];
 	let macs_expr = '{ ' + join(', ', cfg.macs) + ' }';
 	let bw_part = (cfg.mode == 'whitelist') ? '!= ' : '';
 	let full_comment = COMMENT_PREFIX + cfg.comment;
 
-	for (let chain in chains) {
+	for (let key in chain_keys) {
+		let target = parse_chain_target(key);
+		if (!target) {
+			push(errors, sprintf('Invalid table/chain target: %s', '' + key));
+			continue;
+		}
 		let disp = sprintf(
-			'nft insert rule inet fw4 %s ether saddr %s%s counter return comment "%s"',
-			chain, bw_part, macs_expr, full_comment
+			'nft insert rule %s %s %s ether saddr %s%s counter return comment "%s"',
+			target.family, target.table, target.chain, bw_part, macs_expr, full_comment
 		);
 		let exec_cmd = sprintf(
-			"nft insert rule inet fw4 %s ether saddr %s'%s' counter return comment '\"%s\"'",
-			chain, bw_part, macs_expr, full_comment
+			"nft insert rule %s %s %s ether saddr %s'%s' counter return comment '\"%s\"'",
+			shell_quote(target.family), shell_quote(target.table), shell_quote(target.chain),
+			bw_part, macs_expr, full_comment
 		);
 		push(commands, disp);
 		let res = run_cmd(exec_cmd);
@@ -336,22 +427,22 @@ export function op_enable(input) {
 		return { ok: false, error: v.error };
 
 	let cfg = v.config;
-	let fw = inspect_fw4();
-	if (!fw.table_exists)
-		return { ok: false, error: 'nftables table "inet fw4" not found. Ensure firewall4 is running.' };
+	let nft = inspect_nft();
+	if (!nft.nft_available || !nft.ruleset_ok)
+		return { ok: false, error: 'nftables is not available or failed to list ruleset.' };
 
-	let cmp = find_missing_chains(cfg.chains, fw.existing_chains);
+	let cmp = find_missing_chains(cfg.chains, nft.existing_chains);
 	if (length(cmp.missing) > 0) {
 		return {
 			ok: false,
-			error: sprintf('Target chain(s) not found in inet fw4: %s', join(', ', cmp.missing)),
+			error: sprintf('Target table/chain(s) not found in nftables: %s', join(', ', cmp.missing)),
 			missing_chains: cmp.missing
 		};
 	}
 
 	save_uci_config(cfg, true);
 
-	let del_res = delete_all_rules();
+	let del_res = delete_all_rules(nft);
 	let ins_res = insert_rules(cfg, cfg.chains);
 	let all_cmds = [ ...del_res.commands, ...ins_res.commands ];
 	let all_errs = [ ...del_res.errors, ...ins_res.errors ];
@@ -388,22 +479,22 @@ export function op_update(input) {
 		return { ok: false, error: v.error };
 
 	let cfg = v.config;
-	let fw = inspect_fw4();
-	if (!fw.table_exists)
-		return { ok: false, error: 'nftables table "inet fw4" not found. Ensure firewall4 is running.' };
+	let nft = inspect_nft();
+	if (!nft.nft_available || !nft.ruleset_ok)
+		return { ok: false, error: 'nftables is not available or failed to list ruleset.' };
 
-	let cmp = find_missing_chains(cfg.chains, fw.existing_chains);
+	let cmp = find_missing_chains(cfg.chains, nft.existing_chains);
 	if (length(cmp.missing) > 0) {
 		return {
 			ok: false,
-			error: sprintf('Target chain(s) not found in inet fw4: %s', join(', ', cmp.missing)),
+			error: sprintf('Target table/chain(s) not found in nftables: %s', join(', ', cmp.missing)),
 			missing_chains: cmp.missing
 		};
 	}
 
 	save_uci_config(cfg, true);
 
-	let del_res = delete_all_rules();
+	let del_res = delete_all_rules(nft);
 	let ins_res = insert_rules(cfg, cfg.chains);
 	let all_cmds = [ ...del_res.commands, ...ins_res.commands ];
 	let all_errs = [ ...del_res.errors, ...ins_res.errors ];
@@ -486,20 +577,20 @@ export function op_recover() {
 	if (length(cfg.comment) == 0)
 		cfg.comment = 'default';
 
-	let fw = inspect_fw4();
-	if (!fw.table_exists) {
+	let nft = inspect_nft();
+	if (!nft.nft_available || !nft.ruleset_ok) {
 		write_state({
 			active: false,
 			applied_config: null,
 			skipped_chains: cfg.chains,
 			commands: [],
-			last_action: 'recover_no_fw4',
+			last_action: 'recover_no_nft',
 			timestamp: time()
 		});
-		return { ok: false, active: false, error: 'fw4 table not present' };
+		return { ok: false, active: false, error: 'nftables ruleset not available' };
 	}
 
-	let cmp = find_missing_chains(cfg.chains, fw.existing_chains);
+	let cmp = find_missing_chains(cfg.chains, nft.existing_chains);
 	if (length(cmp.matched) == 0) {
 		write_state({
 			active: false,
@@ -517,7 +608,7 @@ export function op_recover() {
 		};
 	}
 
-	let del_res = delete_all_rules();
+	let del_res = delete_all_rules(nft);
 	let ins_res = insert_rules(cfg, cmp.matched);
 	let all_cmds = [ ...del_res.commands, ...ins_res.commands ];
 
@@ -551,19 +642,32 @@ export function op_recover() {
 export function op_status() {
 	let uci_data = load_uci_config();
 	let state = read_state();
-	let fw = inspect_fw4();
+	let nft = inspect_nft();
 
-	let live_active = (length(fw.active_rules) > 0);
+	let live_active = (length(nft.active_rules) > 0);
 	let applied_config = null;
 
 	if (live_active) {
 		if (state && state.applied_config) {
-			applied_config = state.applied_config;
+			let norm_chains = [];
+			if (type(state.applied_config.chains) == 'array') {
+				for (let c in state.applied_config.chains) {
+					let nc = normalize_chain_target(c);
+					if (nc)
+						push(norm_chains, nc);
+				}
+			}
+			applied_config = {
+				mode: state.applied_config.mode,
+				macs: state.applied_config.macs,
+				chains: dedup_array(norm_chains),
+				comment: state.applied_config.comment
+			};
 		} else {
 			let chains = [];
 			let comment = 'default';
-			for (let r in fw.active_rules) {
-				push(chains, r.chain);
+			for (let r in nft.active_rules) {
+				push(chains, r.target);
 				if (type(r.comment) == 'string' && index(r.comment, COMMENT_PREFIX) == 0)
 					comment = substr(r.comment, length(COMMENT_PREFIX));
 			}
@@ -576,21 +680,33 @@ export function op_status() {
 		}
 	}
 
+	let skipped_chains = [];
+	if (state && type(state.skipped_chains) == 'array') {
+		for (let c in state.skipped_chains) {
+			let nc = normalize_chain_target(c);
+			if (nc)
+				push(skipped_chains, nc);
+		}
+	}
+
 	return {
 		active: live_active,
 		uci_enabled: uci_data.enabled,
 		saved_config: uci_data.config,
 		applied_config: applied_config,
-		active_rules_count: length(fw.active_rules),
-		active_rules: fw.active_rules,
-		existing_chains: fw.existing_chains,
-		fw4_available: fw.fw4_available,
-		nft_available: fw.nft_available,
-		nft_version: fw.nft_version,
+		active_rules_count: length(nft.active_rules),
+		active_rules: nft.active_rules,
+		existing_tables: nft.existing_tables,
+		table_chains: nft.table_chains,
+		existing_chains: nft.existing_chains,
+		fw4_available: nft.fw4_available,
+		nft_available: nft.nft_available,
+		ruleset_ok: nft.ruleset_ok,
+		nft_version: nft.nft_version,
 		commands: (state && type(state.commands) == 'array') ? state.commands : [],
 		last_action: state ? (state.last_action ?? '') : '',
 		last_timestamp: state ? (state.timestamp ?? 0) : 0,
-		skipped_chains: (state && type(state.skipped_chains) == 'array') ? state.skipped_chains : []
+		skipped_chains: dedup_array(skipped_chains)
 	};
 };
 

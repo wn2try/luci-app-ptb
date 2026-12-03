@@ -49,8 +49,89 @@ var callUpdate = rpc.declare({
 });
 
 var MAC_REGEX = /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/;
-var CHAIN_REGEX = /^[a-zA-Z0-9_.-]+$/;
+var IDENT_REGEX = /^[a-zA-Z0-9_.-]+$/;
 var COMMENT_REGEX = /^[a-zA-Z0-9_.-]*$/;
+var VALID_FAMILIES = {
+	inet: true,
+	ip: true,
+	ip6: true,
+	arp: true,
+	bridge: true,
+	netdev: true
+};
+
+function parseChainTarget(raw) {
+	if (typeof raw !== 'string')
+		return null;
+	var s = raw.trim();
+	if (!s)
+		return null;
+	var parts = s.split(/\s+/);
+	var family, table, chain;
+	if (parts.length === 1) {
+		family = 'inet';
+		table = 'fw4';
+		chain = parts[0];
+	} else if (parts.length === 2) {
+		family = 'inet';
+		table = parts[0];
+		chain = parts[1];
+	} else if (parts.length === 3) {
+		family = parts[0].toLowerCase();
+		table = parts[1];
+		chain = parts[2];
+	} else {
+		return null;
+	}
+	if (!VALID_FAMILIES[family] || !IDENT_REGEX.test(table) || !IDENT_REGEX.test(chain))
+		return null;
+	return {
+		family: family,
+		table: table,
+		chain: chain,
+		key: family + ' ' + table + ' ' + chain
+	};
+}
+
+function normalizeChainTarget(raw) {
+	var parsed = parseChainTarget(raw);
+	return parsed ? parsed.key : '';
+}
+
+function resolveTableInput(rawTable, existingTables) {
+	var s = (rawTable || '').trim();
+	if (!s) {
+		return { ok: true, family: 'inet', table: 'fw4', key: 'inet fw4', defaulted: true };
+	}
+	var parts = s.split(/\s+/);
+	if (parts.length === 2) {
+		var fam = parts[0].toLowerCase();
+		var tbl = parts[1];
+		if (!VALID_FAMILIES[fam] || !IDENT_REGEX.test(tbl))
+			return { ok: false, error: 'invalid' };
+		return { ok: true, family: fam, table: tbl, key: fam + ' ' + tbl, defaulted: false };
+	}
+	if (parts.length === 1) {
+		var name = parts[0];
+		if (!IDENT_REGEX.test(name))
+			return { ok: false, error: 'invalid' };
+		var tables = Array.isArray(existingTables) ? existingTables : [];
+		var matches = tables.filter(function(t) {
+			var tp = String(t).split(/\s+/);
+			return tp.length === 2 && tp[1] === name;
+		});
+		if (matches.indexOf('inet ' + name) !== -1)
+			return { ok: true, family: 'inet', table: name, key: 'inet ' + name, defaulted: false };
+		if (matches.length === 1) {
+			var mp = matches[0].split(/\s+/);
+			return { ok: true, family: mp[0], table: mp[1], key: matches[0], defaulted: false };
+		}
+		if (matches.length > 1)
+			return { ok: false, error: 'ambiguous', raw: name, matches: matches };
+		return { ok: true, family: 'inet', table: name, key: 'inet ' + name, defaulted: false };
+	}
+	return { ok: false, error: 'invalid' };
+}
 
 function ensureStylesheet() {
 	var id = 'ptb-stylesheet';
@@ -70,7 +151,7 @@ function normalizeMac(mac) {
 function normalizeConfig(cfg) {
 	var mode = (cfg && cfg.mode === 'whitelist') ? 'whitelist' : 'blacklist';
 	var macs = Array.isArray(cfg && cfg.macs) ? cfg.macs.map(normalizeMac).filter(Boolean) : [];
-	var chains = Array.isArray(cfg && cfg.chains) ? cfg.chains.map(function(c) { return (c || '').trim(); }).filter(Boolean) : [];
+	var chains = Array.isArray(cfg && cfg.chains) ? cfg.chains.map(normalizeChainTarget).filter(Boolean) : [];
 	var comment = (cfg && typeof cfg.comment === 'string') ? cfg.comment.trim() : 'default';
 
 	macs = Array.from(new Set(macs)).sort();
@@ -186,12 +267,16 @@ return view.extend({
 			busy: false,
 			mode: (saved.mode === 'whitelist') ? 'whitelist' : 'blacklist',
 			macs: Array.isArray(saved.macs) ? saved.macs.map(normalizeMac).filter(Boolean) : [],
-			chains: Array.isArray(saved.chains) ? saved.chains.map(function(c) { return (c || '').trim(); }).filter(Boolean) : [],
+			chains: Array.isArray(saved.chains) ? Array.from(new Set(saved.chains.map(normalizeChainTarget).filter(Boolean))) : [],
 			comment: (typeof saved.comment === 'string') ? saved.comment : 'default',
 			commands: Array.isArray(status.commands) ? status.commands : [],
+			existingTables: Array.isArray(status.existing_tables) ? status.existing_tables : [],
+			tableChains: (status.table_chains && typeof status.table_chains === 'object') ? status.table_chains : {},
 			existingChains: Array.isArray(status.existing_chains) ? status.existing_chains : [],
 			activeRulesCount: status.active_rules_count || 0,
 			fw4Available: status.fw4_available !== false,
+			nftAvailable: status.nft_available !== false,
+			rulesetOk: status.ruleset_ok !== false,
 			nftVersion: status.nft_version || '',
 			lastAction: status.last_action || '',
 			skippedChains: Array.isArray(status.skipped_chains) ? status.skipped_chains : []
@@ -221,6 +306,7 @@ return view.extend({
 		var statusBadgeEl, ruleCountBadgeEl, noticeBoxEl;
 		var btnEnable, btnDisable, btnUpdate, btnSave;
 		var macSelectEl, macManualInput, macChipsEl;
+		var tableInputEl, tableDatalistEl;
 		var chainInputEl, chainDatalistEl, chainChipsEl;
 		var commentInputEl, commentPreviewEl, cmdTextareaEl;
 
@@ -233,15 +319,15 @@ return view.extend({
 			ruleCountBadgeEl.textContent = _('Active Rules: %d').format(state.activeRulesCount);
 
 			noticeBoxEl.innerHTML = '';
-			if (!state.fw4Available) {
+			if (!state.nftAvailable || !state.rulesetOk) {
 				noticeBoxEl.appendChild(E('div', { 'class': 'ptb-alert ptb-alert-error' },
-					_('Warning: firewall4 (inet fw4) was not detected. Ensure OpenWrt 25.12 firewall4 is running before enabling rules.')));
+					_('Warning: nftables was not detected or failed to list the ruleset. Ensure nftables is installed and running before enabling rules.')));
 			} else if (state.lastAction === 'recover_no_match' && state.skippedChains.length > 0) {
 				noticeBoxEl.appendChild(E('div', { 'class': 'ptb-alert ptb-alert-warn' },
-					_('Auto-recovery skipped: none of the configured chains (%s) currently exist in inet fw4, so no rules were inserted.').format(state.skippedChains.join(', '))));
+					_('Auto-recovery skipped: none of the configured table/chains (%s) currently exist in nftables, so no rules were inserted.').format(state.skippedChains.join(', '))));
 			} else if (state.lastAction === 'recover' && state.skippedChains.length > 0) {
 				noticeBoxEl.appendChild(E('div', { 'class': 'ptb-alert ptb-alert-warn' },
-					_('Auto-recovery notice: some configured chains were not found and skipped (%s).').format(state.skippedChains.join(', '))));
+					_('Auto-recovery notice: some configured table/chains were not found and skipped (%s).').format(state.skippedChains.join(', '))));
 			}
 		};
 
@@ -294,9 +380,40 @@ return view.extend({
 			});
 		};
 
+		var renderTableDatalist = function() {
+			tableDatalistEl.innerHTML = '';
+			state.existingTables.forEach(function(t) {
+				tableDatalistEl.appendChild(E('option', { 'value': t }));
+			});
+		};
+
 		var renderChainDatalist = function() {
 			chainDatalistEl.innerHTML = '';
-			state.existingChains.forEach(function(c) {
+			var rawTable = tableInputEl.value.trim();
+			var chains = [];
+			if (!rawTable) {
+				if (Array.isArray(state.tableChains['inet fw4'])) {
+					chains = state.tableChains['inet fw4'];
+				} else if (state.existingTables.length === 1) {
+					chains = state.tableChains[state.existingTables[0]] || [];
+				}
+			} else {
+				var res = resolveTableInput(rawTable, state.existingTables);
+				if (res.ok) {
+					chains = state.tableChains[res.key] || [];
+				} else if (res.error === 'ambiguous') {
+					var seen = {};
+					res.matches.forEach(function(m) {
+						(state.tableChains[m] || []).forEach(function(c) {
+							if (!seen[c]) {
+								seen[c] = true;
+								chains.push(c);
+							}
+						});
+					});
+				}
+			}
+			chains.forEach(function(c) {
 				chainDatalistEl.appendChild(E('option', { 'value': c }));
 			});
 		};
@@ -304,26 +421,34 @@ return view.extend({
 		var renderChainChips = function() {
 			chainChipsEl.innerHTML = '';
 			if (state.chains.length === 0) {
-				chainChipsEl.appendChild(E('span', { 'class': 'ptb-chips-empty' }, _('No nftables chains added')));
+				chainChipsEl.appendChild(E('span', { 'class': 'ptb-chips-empty' }, _('No nftables table/chains added')));
 				return;
 			}
-			state.chains.forEach(function(chain) {
+			state.chains.forEach(function(entry) {
 				var removeBtn = E('button', {
 					'type': 'button',
 					'class': 'ptb-chip-remove',
 					'title': _('Remove', 'ptb'),
 					'aria-label': _('Remove', 'ptb'),
 					'click': function() {
-						state.chains = state.chains.filter(function(c) { return c !== chain; });
+						state.chains = state.chains.filter(function(c) { return c !== entry; });
 						renderChainChips();
 						refreshButtons();
 					}
 				}, '❌');
 
-				chainChipsEl.appendChild(E('span', { 'class': 'ptb-chip ptb-chip-chain' }, [
-					E('span', {}, chain),
+				var parsed = parseChainTarget(entry);
+				var children = parsed ? [
+					E('span', { 'class': 'ptb-chip-table' }, parsed.family + ' ' + parsed.table),
+					E('span', { 'class': 'ptb-chip-sep' }, '/'),
+					E('span', {}, parsed.chain),
 					removeBtn
-				]));
+				] : [
+					E('span', {}, entry),
+					removeBtn
+				];
+
+				chainChipsEl.appendChild(E('span', { 'class': 'ptb-chip ptb-chip-chain' }, children));
 			});
 		};
 
@@ -353,16 +478,30 @@ return view.extend({
 			return true;
 		};
 
-		var addChainValue = function(rawChain) {
+		var addChainValue = function(rawTable, rawChain) {
 			var nc = (rawChain || '').trim();
 			if (!nc)
 				return false;
-			if (!CHAIN_REGEX.test(nc)) {
+			if (!IDENT_REGEX.test(nc)) {
 				ui.addNotification(null, E('p', _('Invalid chain name. Only letters, digits, "_", ".", and "-" are allowed.')), 'warning');
 				return false;
 			}
-			if (state.chains.indexOf(nc) === -1) {
-				state.chains.push(nc);
+			var tableRes = resolveTableInput(rawTable, state.existingTables);
+			if (!tableRes.ok) {
+				if (tableRes.error === 'ambiguous') {
+					ui.addNotification(null, E('p', _('Multiple tables named "%s" exist (%s). Please specify the address family.').format(tableRes.raw, tableRes.matches.join(', '))), 'warning');
+				} else {
+					ui.addNotification(null, E('p', _('Invalid table name. Use "table" or "<family> <table>" (e.g. inet fw4, ip openclash).')), 'warning');
+				}
+				return false;
+			}
+			if (rawTable.trim() && tableInputEl.value.trim() !== tableRes.key) {
+				tableInputEl.value = tableRes.key;
+				renderChainDatalist();
+			}
+			var target = tableRes.key + ' ' + nc;
+			if (state.chains.indexOf(target) === -1) {
+				state.chains.push(target);
 				renderChainChips();
 				refreshButtons();
 			}
@@ -376,14 +515,19 @@ return view.extend({
 				state.active = Boolean(st.active);
 				state.appliedConfig = st.applied_config || null;
 				state.commands = Array.isArray(st.commands) ? st.commands : [];
+				state.existingTables = Array.isArray(st.existing_tables) ? st.existing_tables : [];
+				state.tableChains = (st.table_chains && typeof st.table_chains === 'object') ? st.table_chains : {};
 				state.existingChains = Array.isArray(st.existing_chains) ? st.existing_chains : [];
 				state.activeRulesCount = st.active_rules_count || 0;
 				state.fw4Available = st.fw4_available !== false;
+				state.nftAvailable = st.nft_available !== false;
+				state.rulesetOk = st.ruleset_ok !== false;
 				state.nftVersion = st.nft_version || '';
 				state.lastAction = st.last_action || '';
 				state.skippedChains = Array.isArray(st.skipped_chains) ? st.skipped_chains : [];
 
 				renderBadgesAndNotices();
+				renderTableDatalist();
 				renderChainDatalist();
 				renderCommandBox();
 				refreshButtons();
@@ -396,7 +540,7 @@ return view.extend({
 				return false;
 			}
 			if (state.chains.length === 0) {
-				ui.addNotification(null, E('p', _('Please add at least one nftables chain name.')), 'warning');
+				ui.addNotification(null, E('p', _('Please add at least one nftables table and chain.')), 'warning');
 				return false;
 			}
 			if (!COMMENT_REGEX.test(state.comment.trim())) {
@@ -454,13 +598,13 @@ return view.extend({
 					statusBadgeEl,
 					ruleCountBadgeEl,
 					E('span', { 'class': 'ptb-badge ptb-badge-meta' },
-						state.nftVersion ? state.nftVersion : 'nftables (fw4)')
+						state.nftVersion ? state.nftVersion : 'nftables')
 				])
 			]),
 			E('ul', { 'class': 'ptb-info-list' }, [
 				E('li', {}, _('Supported Platform: OpenWrt 25.12+ with firewall4 (fw4 / nftables) and apk package manager.')),
-				E('li', {}, _('Function: Inserts MAC-based return rules into inet fw4 chains so selected LAN devices bypass or use the proxy.')),
-				E('li', {}, _('Boot & Reload Behavior: Automatically checks current inet fw4 chains on startup/reload and only re-inserts rules for matching chains.'))
+				E('li', {}, _('Function: Inserts MAC-based return rules into specified nftables table/chains (such as inet fw4 or custom proxy tables) so selected LAN devices bypass or use the proxy.')),
+				E('li', {}, _('Boot & Reload Behavior: Automatically checks current nftables tables and chains on startup/firewall reload and only re-inserts rules for matching targets.'))
 			]),
 			noticeBoxEl
 		]);
@@ -625,17 +769,42 @@ return view.extend({
 			])
 		]);
 
-		// Build 2.7 & 2.8 nftables Chain Input + Horizontal Chips
-		chainDatalistEl = E('datalist', { 'id': 'ptb-fw4-chains' });
-		chainInputEl = E('input', {
+		// Build 2.7 & 2.8 nftables Table + Chain Input + Horizontal Chips
+		tableDatalistEl = E('datalist', { 'id': 'ptb-nft-tables' });
+		tableInputEl = E('input', {
 			'type': 'text',
-			'class': 'cbi-input-text',
-			'list': 'ptb-fw4-chains',
-			'placeholder': _('Enter nftables chain name, e.g. test_redir'),
+			'class': 'cbi-input-text ptb-table-input',
+			'list': 'ptb-nft-tables',
+			'placeholder': _('Table name, e.g. inet fw4'),
+			'input': function() {
+				renderChainDatalist();
+			},
+			'change': function() {
+				renderChainDatalist();
+			},
 			'keydown': function(ev) {
 				if (ev.key === 'Enter') {
 					ev.preventDefault();
-					if (addChainValue(chainInputEl.value))
+					if (chainInputEl.value.trim()) {
+						if (addChainValue(tableInputEl.value, chainInputEl.value))
+							chainInputEl.value = '';
+					} else {
+						chainInputEl.focus();
+					}
+				}
+			}
+		});
+
+		chainDatalistEl = E('datalist', { 'id': 'ptb-nft-chains' });
+		chainInputEl = E('input', {
+			'type': 'text',
+			'class': 'cbi-input-text ptb-chain-input',
+			'list': 'ptb-nft-chains',
+			'placeholder': _('Chain name, e.g. test_redir'),
+			'keydown': function(ev) {
+				if (ev.key === 'Enter') {
+					ev.preventDefault();
+					if (addChainValue(tableInputEl.value, chainInputEl.value))
 						chainInputEl.value = '';
 				}
 			}
@@ -645,7 +814,7 @@ return view.extend({
 			'type': 'button',
 			'class': 'btn cbi-button cbi-button-add',
 			'click': function() {
-				if (addChainValue(chainInputEl.value))
+				if (addChainValue(tableInputEl.value, chainInputEl.value))
 					chainInputEl.value = '';
 			}
 		}, '+');
@@ -653,9 +822,11 @@ return view.extend({
 		chainChipsEl = E('div', { 'class': 'ptb-chips-wrap' });
 
 		var chainField = E('div', { 'class': 'cbi-value' }, [
-			E('label', { 'class': 'cbi-value-title' }, _('nftables Chain Names')),
+			E('label', { 'class': 'cbi-value-title' }, _('nftables Tables & Chains')),
 			E('div', { 'class': 'cbi-value-field' }, [
 				E('div', { 'class': 'ptb-input-row' }, [
+					tableInputEl,
+					tableDatalistEl,
 					chainInputEl,
 					chainDatalistEl,
 					chainAddBtn
@@ -706,6 +877,7 @@ return view.extend({
 		renderBadgesAndNotices();
 		renderMacSelectOptions();
 		renderMacChips();
+		renderTableDatalist();
 		renderChainDatalist();
 		renderChainChips();
 		renderCommentPreview();
@@ -715,7 +887,7 @@ return view.extend({
 		return E('div', { 'class': 'cbi-map ptb-container' }, [
 			E('h2', {}, _('PTB Proxy Bypass')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('Manage nftables rules in firewall4 (fw4) to bypass proxy for specific LAN MAC addresses.')),
+				_('Manage nftables rules (firewall4 / custom proxy tables) to bypass proxy for specific LAN MAC addresses.')),
 			infoSection,
 			toolbar,
 			E('div', { 'class': 'cbi-section' }, [

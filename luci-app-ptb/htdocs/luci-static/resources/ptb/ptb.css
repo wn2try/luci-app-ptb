@@ -147,6 +147,16 @@
 	max-width: 100%;
 }
 
+.ptb-input-row input.ptb-table-input {
+	min-width: 180px;
+	width: 200px;
+}
+
+.ptb-input-row input.ptb-chain-input {
+	min-width: 210px;
+	width: 240px;
+}
+
 .ptb-subrow {
 	margin-top: 0.5rem;
 }
@@ -190,6 +200,18 @@
 	border-color: #bfe0ca;
 	color: #14532d;
 	font-family: monospace;
+}
+
+.ptb-chip-table {
+	padding: 0.08rem 0.35rem;
+	border-radius: 4px;
+	background: rgba(20, 83, 45, 0.1);
+	color: #0f4424;
+	font-weight: 600;
+}
+
+.ptb-chip-sep {
+	opacity: 0.6;
 }
 
 .ptb-chip-remove {

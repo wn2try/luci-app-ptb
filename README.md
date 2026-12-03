@@ -9,24 +9,24 @@ OpenWrt **25.12+** LuCI application for managing `firewall4` (`nftables`) rules 
 ## Features
 
 - **OpenWrt 25.12 & `apk` native**: Built with `luci.mk` (`LUCI_PKGARCH:=all`), generating `.apk` packages (`luci-app-ptb` and `luci-i18n-ptb-zh-cn`).
-- **Firewall4 (`nftables`) integration**: Inserts `return` rules into specified `inet fw4` chains:
+- **Firewall4 & Custom `nftables` Table Integration**: Inserts `return` rules into specified `<family> <table> <chain>` targets (such as `inet fw4` or custom proxy tables like `inet mihomo`, `ip openclash`, etc.):
   ```sh
   # Blacklist mode 
-  nft insert rule inet fw4 <chain> ether saddr { <mac1>, <mac2> } counter return comment "ptb-bypass-mac-<comment>"
+  nft insert rule <family> <table> <chain> ether saddr { <mac1>, <mac2> } counter return comment "ptb-bypass-mac-<comment>"
 
   # Whitelist mode 
-  nft insert rule inet fw4 <chain> ether saddr != { <mac1>, <mac2> } counter return comment "ptb-bypass-mac-<comment>"
+  nft insert rule <family> <table> <chain> ether saddr != { <mac1>, <mac2> } counter return comment "ptb-bypass-mac-<comment>"
   ```
 - **Control Bar**:
   - **Enable**: Saves config and inserts `nft` rules.
-  - **Disable**: Deletes all `ptb-bypass-mac-*` rules in `inet fw4`.
+  - **Disable**: Deletes all `ptb-bypass-mac-*` rules across all `nftables` tables.
   - **Update**: Updates rules from the currently applied ruleset.
   - **Save**: Saves configuration to UCI without running any `nft` command.
-- **Device & Chain Management**:
+- **Device & Table/Chain Management**:
   - Select registered LAN devices or manually enter a MAC address.
-  - Add mutiple `nftables` chain names (with autocomplete suggestions from live `inet fw4` chains).
+  - Specify custom `nftables` tables and add multiple chains (with live autocomplete suggestions for detected tables and their chains; leaving the table box empty defaults to `inet fw4`).
 - **Boot & Firewall Reload Recovery**:
-  - Re-inserts rules for matching chains on startup or `fw4` reload. 
+  - Re-inserts rules for matching tables and chains across the live `nftables` ruleset on startup or `fw4` reload.
 
 <br><br>  
 ## Installation on OpenWrt 25.12 (`apk`)
