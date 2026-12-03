@@ -1,8 +1,5 @@
-#
-# Copyright (C) 2026 PTB Contributors
-#
-# This is free software, licensed under the Apache License, Version 2.0.
-#
+# Copyright (C) 2026, wn2try
+# This is free software, licensed under AGPL-3.0-or-later.
 
 include $(TOPDIR)/rules.mk
 
@@ -10,8 +7,8 @@ PKG_NAME:=luci-app-ptb
 PKG_VERSION:=1.0.0
 PKG_RELEASE:=1
 
-PKG_LICENSE:=Apache-2.0
-PKG_MAINTAINER:=PTB Contributors
+PKG_LICENSE:=AGPL-3.0-or-later
+PKG_MAINTAINER:=wn2try
 
 LUCI_TITLE:=LuCI support for PTB Proxy Bypass (nftables)
 LUCI_DEPENDS:=+luci-base +firewall4 +nftables-json +ucode +ucode-mod-fs +ucode-mod-uci +rpcd-mod-ucode
