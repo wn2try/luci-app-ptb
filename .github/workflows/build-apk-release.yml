@@ -40,4 +40,4 @@ jobs:
           allowUpdates: true
           artifacts: ${{ github.workspace }}/apk-output/*.apk
           token: ${{ secrets.GITHUB_TOKEN }}
-          body: "Release ${{ secrets.GITHUB_TOKEN }}"
+          body: "Release ${{env.RELEASE_TAG}}"
