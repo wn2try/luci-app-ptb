@@ -16,6 +16,7 @@ msgstr ""
 msgid "Auto-recovery skipped: none of the configured chains (%s) currently exist in inet fw4, so no rules were inserted."
 msgstr ""
 
+msgctxt "ptb"
 msgid "Blacklist Mode"
 msgstr ""
 
@@ -31,9 +32,11 @@ msgstr ""
 msgid "Configuration saved without modifying nftables rules."
 msgstr ""
 
+msgctxt "ptb"
 msgid "Disable"
 msgstr ""
 
+msgctxt "ptb"
 msgid "Enable"
 msgstr ""
 
@@ -61,6 +64,7 @@ msgstr ""
 msgid "Invalid tag comment. Only letters, digits, \"_\", \".\", and \"-\" are allowed."
 msgstr ""
 
+msgctxt "ptb"
 msgid "MAC Addresses"
 msgstr ""
 
@@ -79,6 +83,7 @@ msgstr ""
 msgid "No nftables chains added"
 msgstr ""
 
+msgctxt "ptb"
 msgid "Operation failed."
 msgstr ""
 
@@ -91,6 +96,7 @@ msgstr ""
 msgid "Please select or enter at least one MAC address."
 msgstr ""
 
+msgctxt "ptb"
 msgid "Remove"
 msgstr ""
 
@@ -100,6 +106,7 @@ msgstr ""
 msgid "Rules updated in nftables."
 msgstr ""
 
+msgctxt "ptb"
 msgid "Save"
 msgstr ""
 
@@ -112,12 +119,14 @@ msgstr ""
 msgid "Supported Platform: OpenWrt 25.12+ with firewall4 (fw4 / nftables) and apk package manager."
 msgstr ""
 
+msgctxt "ptb"
 msgid "Update"
 msgstr ""
 
 msgid "Warning: firewall4 (inet fw4) was not detected. Ensure OpenWrt 25.12 firewall4 is running before enabling rules."
 msgstr ""
 
+msgctxt "ptb"
 msgid "Whitelist Mode"
 msgstr ""
 

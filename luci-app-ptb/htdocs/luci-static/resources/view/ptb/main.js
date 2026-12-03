@@ -277,8 +277,8 @@ return view.extend({
 				var removeBtn = E('button', {
 					'type': 'button',
 					'class': 'ptb-chip-remove',
-					'title': _('Remove'),
-					'aria-label': _('Remove'),
+					'title': _('Remove', 'ptb'),
+					'aria-label': _('Remove', 'ptb'),
 					'click': function() {
 						state.macs = state.macs.filter(function(m) { return m !== mac; });
 						renderMacChips();
@@ -311,8 +311,8 @@ return view.extend({
 				var removeBtn = E('button', {
 					'type': 'button',
 					'class': 'ptb-chip-remove',
-					'title': _('Remove'),
-					'aria-label': _('Remove'),
+					'title': _('Remove', 'ptb'),
+					'aria-label': _('Remove', 'ptb'),
 					'click': function() {
 						state.chains = state.chains.filter(function(c) { return c !== chain; });
 						renderChainChips();
@@ -420,7 +420,7 @@ return view.extend({
 						state.commands = res.commands;
 						renderCommandBox();
 					}
-					ui.addNotification(null, E('p', (res && res.error) ? res.error : _('Operation failed.')), 'danger');
+					ui.addNotification(null, E('p', (res && res.error) ? res.error : _('Operation failed.', 'ptb')), 'danger');
 				} else {
 					if (Array.isArray(res.commands)) {
 						state.commands = res.commands;
@@ -481,7 +481,7 @@ return view.extend({
 				}
 				runAction(callEnable, draft, _('Rules enabled and applied to nftables.'), true);
 			}
-		}, _('Enable'));
+		}, _('Enable', 'ptb'));
 
 		btnDisable = E('button', {
 			'type': 'button',
@@ -489,7 +489,7 @@ return view.extend({
 			'click': function() {
 				runAction(callDisable, null, _('All PTB nftables rules have been removed.'), true);
 			}
-		}, _('Disable'));
+		}, _('Disable', 'ptb'));
 
 		btnUpdate = E('button', {
 			'type': 'button',
@@ -506,7 +506,7 @@ return view.extend({
 				}
 				runAction(callUpdate, draft, _('Rules updated in nftables.'), true);
 			}
-		}, _('Update'));
+		}, _('Update', 'ptb'));
 
 		btnSave = E('button', {
 			'type': 'button',
@@ -518,7 +518,7 @@ return view.extend({
 				}
 				runAction(callSave, getCurrentDraft(), _('Configuration saved without modifying nftables rules.'), false);
 			}
-		}, _('Save'));
+		}, _('Save', 'ptb'));
 
 		var toolbar = E('div', { 'class': 'ptb-toolbar' }, [
 			E('div', { 'class': 'ptb-btn-group' }, [
@@ -563,11 +563,11 @@ return view.extend({
 				E('div', { 'class': 'ptb-radio-group' }, [
 					E('label', { 'class': 'ptb-radio-label' }, [
 						radioBlacklist,
-						E('span', {}, _('Blacklist Mode'))
+						E('span', {}, _('Blacklist Mode', 'ptb'))
 					]),
 					E('label', { 'class': 'ptb-radio-label' }, [
 						radioWhitelist,
-						E('span', {}, _('Whitelist Mode'))
+						E('span', {}, _('Whitelist Mode', 'ptb'))
 					])
 				]),
 				E('div', { 'class': 'ptb-mode-desc' }, [
@@ -612,7 +612,7 @@ return view.extend({
 		macChipsEl = E('div', { 'class': 'ptb-chips-wrap' });
 
 		var macField = E('div', { 'class': 'cbi-value' }, [
-			E('label', { 'class': 'cbi-value-title' }, _('MAC Addresses')),
+			E('label', { 'class': 'cbi-value-title' }, _('MAC Addresses', 'ptb')),
 			E('div', { 'class': 'cbi-value-field' }, [
 				E('div', { 'class': 'ptb-input-row' }, [
 					macSelectEl

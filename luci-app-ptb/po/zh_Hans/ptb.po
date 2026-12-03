@@ -18,6 +18,7 @@ msgstr "自动恢复提示：部分已配置的规则链不存在，已跳过（
 msgid "Auto-recovery skipped: none of the configured chains (%s) currently exist in inet fw4, so no rules were inserted."
 msgstr "自动恢复跳过：当前 inet fw4 中不存在任何已配置的规则链（%s），未插入规则。"
 
+msgctxt "ptb"
 msgid "Blacklist Mode"
 msgstr "黑名单模式"
 
@@ -33,9 +34,11 @@ msgstr "标签"
 msgid "Configuration saved without modifying nftables rules."
 msgstr "配置已保存（未修改 nftables 规则）。"
 
+msgctxt "ptb"
 msgid "Disable"
 msgstr "禁用"
 
+msgctxt "ptb"
 msgid "Enable"
 msgstr "启用"
 
@@ -63,6 +66,7 @@ msgstr "规则链名称无效，仅允许字母、数字、下划线（_）、�
 msgid "Invalid tag comment. Only letters, digits, \"_\", \".\", and \"-\" are allowed."
 msgstr "标签无效，仅允许字母、数字、下划线（_）、点（.）和连字符（-）。"
 
+msgctxt "ptb"
 msgid "MAC Addresses"
 msgstr "MAC 地址"
 
@@ -81,6 +85,7 @@ msgstr "暂未选择任何 MAC 地址"
 msgid "No nftables chains added"
 msgstr "暂未添加任何规则链"
 
+msgctxt "ptb"
 msgid "Operation failed."
 msgstr "操作失败。"
 
@@ -93,6 +98,7 @@ msgstr "请至少添加一个 nftables 规则链名称。"
 msgid "Please select or enter at least one MAC address."
 msgstr "请至少选择或输入一个 MAC 地址。"
 
+msgctxt "ptb"
 msgid "Remove"
 msgstr "删除"
 
@@ -102,6 +108,7 @@ msgstr "规则已启用并成功写入 nftables。"
 msgid "Rules updated in nftables."
 msgstr "nftables 规则已更新。"
 
+msgctxt "ptb"
 msgid "Save"
 msgstr "保存"
 
@@ -114,12 +121,14 @@ msgstr "状态：已启用"
 msgid "Supported Platform: OpenWrt 25.12+ with firewall4 (fw4 / nftables) and apk package manager."
 msgstr "支持环境：OpenWrt 25.12+、firewall4 (fw4 / nftables) 防火墙及 apk 包管理器。"
 
+msgctxt "ptb"
 msgid "Update"
 msgstr "更新"
 
 msgid "Warning: firewall4 (inet fw4) was not detected. Ensure OpenWrt 25.12 firewall4 is running before enabling rules."
 msgstr "警告：未检测到 firewall4 (inet fw4)，请确认 OpenWrt 25.12 防火墙正常运行后再启用规则。"
 
+msgctxt "ptb"
 msgid "Whitelist Mode"
 msgstr "白名单模式"
 
