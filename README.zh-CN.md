@@ -2,7 +2,9 @@
 
 [English](README.md) | 简体中文  
   
-OpenWrt **25.12+** 的 LuCI 应用，用于管理 `firewall4`（`nftables`）规则，让指定 MAC 地址的局域网设备绕过代理。
+OpenWrt **25.12+** 的 LuCI 应用，用于管理 `firewall4`（`nftables`）规则，让指定 MAC 地址的局域网设备绕过代理。  
+
+<img src="screenshot.zh-CN.jpg" />
 
 <br><br>  
 
@@ -55,7 +57,7 @@ apk del luci-app-ptb luci-i18n-ptb-zh-cn
 
 ```sh
 # 在解压后的 OpenWrt 25.12 SDK 目录中执行
-echo "src-link ptb /path/to/luci-ptb" >> feeds.conf.default
+echo "src-link ptb /path/to/luci-app-ptb" >> feeds.conf.default
 ./scripts/feeds update -a
 ./scripts/feeds install -a -p ptb
 make defconfig

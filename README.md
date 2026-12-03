@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 OpenWrt **25.12+** LuCI application for managing `firewall4` (`nftables`) rules that allow LAN devices bypass proxy tool by MAC address.
 
+<img src="screenshot.jpg" />
+
 <br><br>  
 
 ## Features
@@ -55,7 +57,7 @@ Run manually via **Actions -> Run workflow**, where you can customize the `sdk_a
 
 ```sh
 # Inside extracted OpenWrt 25.12 SDK directory
-echo "src-link ptb /path/to/luci-ptb" >> feeds.conf.default
+echo "src-link ptb /path/to/luci-app-ptb" >> feeds.conf.default
 ./scripts/feeds update -a
 ./scripts/feeds install -a -p ptb
 make defconfig
