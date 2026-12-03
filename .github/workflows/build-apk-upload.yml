@@ -1,4 +1,4 @@
-name: Build OpenWrt 25.12 APK
+name: Build luci-app-ptb and Upload
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
 
 jobs:
   build:
-    name: Build luci-app-ptb (.apk)
+    name: Build luci-app-ptb and upload
     runs-on: ubuntu-latest
 
     steps:

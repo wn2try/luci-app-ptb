@@ -1,0 +1,42 @@
+name: Build luci-app-ptb and Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_arch:
+        description: 'OpenWrt SDK container tag (e.g. mediatek-filogic-openwrt-25.12)'
+        required: true
+        default: 'mediatek-filogic-openwrt-25.12'
+
+jobs:
+  build:
+    name: Build luci-app-ptb and release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile with OpenWrt 25.12 SDK
+        uses: openwrt/gh-action-sdk@main
+        env:
+          ARCH: ${{ github.event.inputs.sdk_arch || 'mediatek-filogic-openwrt-25.12' }}
+          FEEDNAME: ptb
+          PACKAGES: luci-app-ptb
+
+      - name: Collect APK packages
+        run: |
+          mkdir -p "${{ github.workspace }}/apk-output"
+          find bin/packages -type f -name '*ptb*.apk' -exec cp -v {} "${{ github.workspace }}/apk-output/" \;
+          ls -lh "${{ github.workspace }}/apk-output"
+
+          releasetag=$(grep 'PKG_VERSION' ${{ github.workspace }}/luci-app-ptb/Makefile | cut -d'=' -f2)
+          echo "RELEASE_TAG=v$releasetag" | tee -a $GITHUB_ENV
+
+      - name: Release artifacts
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{env.RELEASE_TAG}}
+          allowUpdates: true
+          artifacts: ${{ github.workspace }}/apk-output/*.apk
+          token: ${{ secrets.GITHUB_TOKEN }}
