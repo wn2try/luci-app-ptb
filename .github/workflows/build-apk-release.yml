@@ -13,7 +13,7 @@ jobs:
   build:
     name: Build luci-app-ptb and release
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -58,7 +58,7 @@ jobs:
         working-directory: sdk
         run: |
           mkdir -p "${{ github.workspace }}/apk-output"
-          find bin/packages -type f -name '${PKG_NAME}*.apk' -exec cp -v {} "${{ github.workspace }}/apk-output/" \;
+          find bin/packages -type f -name '*ptb*.apk' -exec cp -v {} "${{ github.workspace }}/apk-output/" \;
           ls -lh "${{ github.workspace }}/apk-output"
           releasetag=$(grep 'PKG_VERSION' ${{ github.workspace }}/${PKG_NAME}/Makefile | cut -d'=' -f2)
           echo "RELEASE_TAG=v$releasetag" | tee -a $GITHUB_ENV
