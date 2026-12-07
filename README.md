@@ -27,8 +27,8 @@ OpenWrt **25.12+** LuCI application for managing `firewall4` (`nftables`) rules 
 - **Device & Table/Chain Management**:
   - Select registered LAN devices or manually enter a MAC address.
   - Specify custom `nftables` tables and add multiple chains (with live autocomplete suggestions for detected tables and their chains; leaving the table box empty defaults to `inet fw4`).
-- **Boot & Firewall Reload Recovery**:
-  - Re-inserts rules for matching tables and chains across the live `nftables` ruleset on startup or `fw4` reload.
+- **Boot, Firewall Reload & Chain Monitor Recovery**:
+  - Re-inserts rules for matching tables and chains across the live `nftables` ruleset on startup or `fw4` reload, and when proxy tools recreate target `nftables` chains.
 
 <br><br>  
 ## Installation on OpenWrt 25.12 (`apk`)
