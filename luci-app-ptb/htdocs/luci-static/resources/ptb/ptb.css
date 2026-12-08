@@ -4,6 +4,27 @@
 	gap: 1rem;
 }
 
+.ptb-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.55rem;
+}
+
+.ptb-version-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.12rem 0.5rem;
+	border-radius: 999px;
+	font-size: 0.52em;
+	font-weight: 600;
+	line-height: 1.4;
+	background: #e8f0fe;
+	color: #1967d2;
+	border: 1px solid #c2d7fa;
+	vertical-align: middle;
+}
+
 .ptb-info-card {
 	background: var(--background-color-high, #f7f8fa);
 	border: 1px solid var(--border-color-medium, #d9dee3);
@@ -272,9 +293,21 @@
 	font-size: 0.88em;
 }
 
-.ptb-cmd-textarea {
+.ptb-log-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin-bottom: 0.45rem;
+}
+
+.ptb-log-actions .cbi-button {
+	margin: 0;
+}
+
+.ptb-log-textarea {
 	width: 100%;
-	min-height: 150px;
+	min-height: 180px;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 	font-size: 0.88em;
 	line-height: 1.5;
