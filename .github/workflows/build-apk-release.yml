@@ -45,13 +45,15 @@ jobs:
           path: ${{ steps.get-sdk.outputs.filename }}
           key: openwrt-sdk-${{ steps.get-sdk.outputs.filename }}
 
-      - name: Download and extract OpenWrt SDK
+      - name: Download OpenWrt SDK
         if: steps.cache-sdk.outputs.cache-hit != 'true'
         run: |
           echo "Downloading $SDK_FILE from $SDK_URL"
           wget -q "${SDK_URL}${{ steps.get-sdk.outputs.filename }}"
           curl -s "${SDK_URL}sha256sums" | grep "${{ steps.get-sdk.outputs.filename }}" | sha256sum -c -
 
+      - name: Extract OpenWrt SDK
+        run: |
           echo "Extracting SDK..."
           tar --zstd -xf "${{ steps.get-sdk.outputs.filename }}"
           mv openwrt-sdk-* sdk
