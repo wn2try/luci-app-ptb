@@ -49,9 +49,9 @@ jobs:
           cat feeds.conf
 
           ./scripts/feeds update -a
-          make defconfig
           ./scripts/feeds install -p local -f ${PKG_NAME}
           
+          make defconfig
           make package/${PKG_NAME}/compile
 
       - name: Collect APK packages
@@ -60,7 +60,7 @@ jobs:
           mkdir -p "${{ github.workspace }}/apk-output"
           find bin/packages -type f -name '*ptb*.apk' -exec cp -v {} "${{ github.workspace }}/apk-output/" \;
           ls -lh "${{ github.workspace }}/apk-output"
-          releasetag=$(grep 'PKG_VERSION' ${{ github.workspace }}/${PKG_NAME}/Makefile | cut -d'=' -f2)
+          releasetag=$(grep '^PKG_VERSION' ${{ github.workspace }}/${PKG_NAME}/Makefile | cut -d'=' -f2)
           echo "RELEASE_TAG=v$releasetag" | tee -a $GITHUB_ENV
 
       - name: Release artifacts
