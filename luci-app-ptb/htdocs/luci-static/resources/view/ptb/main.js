@@ -921,6 +921,7 @@ return view.extend({
 
 		logTextareaEl = E('textarea', {
 			'class': 'ptb-log-textarea',
+			'rows': '20',
 			'readonly': 'readonly',
 			'placeholder': _('Runtime logs will appear here...')
 		});
@@ -948,14 +949,14 @@ return view.extend({
 		refreshButtons();
 
 		var versionText = state.version
-			? (state.version.charAt(0) === 'v' ? state.version : ('v' + state.version))
+			? '(' + (state.version.charAt(0) === 'v' ? state.version : ('v' + state.version)) + ')'
 			: '';
 
 		return E('div', { 'class': 'cbi-map ptb-container' }, [
-			E('h2', { 'class': 'ptb-title' }, [
-				E('span', {}, _('PTB Proxy Bypass')),
-				versionText ? E('span', { 'class': 'ptb-version-badge' }, versionText) : ''
-			]),
+			E('h2', { 'class': 'ptb-title' }, versionText ? [
+				_('PTB Proxy Bypass') + ' ',
+				E('span', { 'class': 'ptb-version-badge' }, versionText)
+			] : _('PTB Proxy Bypass')),
 			E('div', { 'class': 'cbi-map-descr' },
 				_('Manage nftables rules (firewall4 / custom proxy tables) to bypass proxy for specific LAN MAC addresses.')),
 			infoSection,
