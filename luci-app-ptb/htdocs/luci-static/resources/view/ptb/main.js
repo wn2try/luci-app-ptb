@@ -145,14 +145,21 @@ function resolveTableInput(rawTable, existingTables) {
 	return { ok: false, error: 'invalid' };
 }
 
-function ensureStylesheet() {
+var PTB_CSS_REV = '20261208-3';
+
+function ensureStylesheet(version) {
 	var id = 'ptb-stylesheet';
-	if (!document.getElementById(id)) {
-		var link = document.createElement('link');
+	var ver = (version ? String(version).trim() + '-' : '') + PTB_CSS_REV;
+	var href = L.resource('ptb/ptb.css') + '?v=' + encodeURIComponent(ver);
+	var link = document.getElementById(id);
+	if (!link) {
+		link = document.createElement('link');
 		link.id = id;
 		link.rel = 'stylesheet';
-		link.href = L.resource('ptb/ptb.css');
+		link.href = href;
 		document.head.appendChild(link);
+	} else if (link.getAttribute('href') !== href) {
+		link.href = href;
 	}
 }
 
@@ -263,9 +270,8 @@ return view.extend({
 	},
 
 	render: function(data) {
-		ensureStylesheet();
-
 		var status = data[0] || {};
+		ensureStylesheet(status.version);
 		var devices = mergeDeviceCatalog(data[1], data[2]);
 		var deviceLabelMap = {};
 		devices.forEach(function(d) {

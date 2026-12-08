@@ -4,13 +4,13 @@
 	gap: 1rem;
 }
 
-.ptb-title {
+.ptb-container h2.ptb-title {
 	margin-bottom: 0;
 }
 
-.ptb-version-badge {
-	font-size: 0.875rem;
-	font-weight: normal;
+.ptb-container h2.ptb-title .ptb-version-badge {
+	font-size: 0.85rem !important;
+	font-weight: normal !important;
 	color: var(--text-color-medium, #5f6368);
 }
 
@@ -295,20 +295,20 @@
 }
 
 .ptb-container .cbi-value-field textarea.ptb-log-textarea {
-	display: block;
-	width: 100%;
-	max-width: 100%;
-	min-width: 0;
+	display: block !important;
+	width: 100% !important;
+	max-width: 100% !important;
+	min-width: 0 !important;
 	height: calc(20 * 1.45em + 1.4rem);
 	min-height: 240px;
-	font-family: monospace;
-	font-size: 0.88em;
-	line-height: 1.45;
+	font-family: monospace !important;
+	font-size: 0.88em !important;
+	line-height: 1.45 !important;
 	padding: 0.65rem 0.8rem;
 	border: 1px solid var(--border-color-medium, #ced4da);
 	border-radius: 5px;
 	background: #1e242b;
 	color: #e6edf3;
 	resize: vertical;
-	box-sizing: border-box;
+	box-sizing: border-box !important;
 }
