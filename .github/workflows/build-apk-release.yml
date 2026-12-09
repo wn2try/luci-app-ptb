@@ -16,7 +16,6 @@ env:
   SUBTARGET: filogic
   VERSION: ${{ inputs.sdk_ver || '25.12.6' }}
   PKG_NAME: luci-app-ptb
-  SDK_DIR: ${{ runner.temp }}/sdk
 
 jobs:
   build:
@@ -67,8 +66,8 @@ jobs:
 
       - name: Extract OpenWrt SDK
         run: |
-          mkdir -p "${SDK_DIR}"
-          tar --zstd -xf "${{ runner.temp }}/${SDK_FILE}" -C "${SDK_DIR}" --strip-components=1
+          mkdir -p "${{ runner.temp }}/sdk"
+          tar --zstd -xf "${{ runner.temp }}/${SDK_FILE}" -C "${{ runner.temp }}/sdk" --strip-components=1
 
       - name: Cache SDK feeds and dl
         id: cache-feeds
@@ -77,7 +76,7 @@ jobs:
           path: |
             ${{ runner.temp }}/sdk/feeds
             ${{ runner.temp }}/sdk/dl
-          key: openwrt-feeds-${{ steps.get-sdk.outputs.filename }}-${{ hashFiles(format('{0}/sdk/feeds.conf.default', runner.temp)) }}
+          key: openwrt-feeds-${{ steps.get-sdk.outputs.filename }}
           restore-keys: |
             openwrt-feeds-${{ steps.get-sdk.outputs.filename }}-
 
