@@ -35,7 +35,9 @@ jobs:
         id: get-sdk
         run: |
           SDK_URL="https://archive.openwrt.org/releases/${VERSION}/targets/${TARGET}/${SUBTARGET}/"
+          echo "SDK_URL=$SDK_URL" | tee -a $GITHUB_ENV
           SDK_FILE=$(curl -s "$SDK_URL" | grep -oE 'openwrt-sdk-[^"<>]+\.tar\.zst' | head -n 1)
+          echo "SDK_FILE=$SDK_FILE" | tee -a $GITHUB_ENV
           echo "filename=$SDK_FILE" >> $GITHUB_OUTPUT
 
       - name: Cache OpenWrt SDK archive
