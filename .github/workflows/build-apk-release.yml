@@ -8,11 +8,15 @@ on:
         required: true
         default: '25.12.6'
 
+permissions:
+  contents: write
+
 env:
   TARGET: mediatek
   SUBTARGET: filogic
-  VERSION: ${{ github.event.inputs.sdk_ver || '25.12.6' }}
+  VERSION: ${{ inputs.sdk_ver || '25.12.6' }}
   PKG_NAME: luci-app-ptb
+  SDK_DIR: ${{ runner.temp }}/sdk
 
 jobs:
   build:
@@ -27,90 +31,95 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang flex bison g++ gawk \
-            gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev \
-            python3-setuptools rsync swig unzip zlib1g-dev file wget zstd
+          sudo apt-get install -y build-essential file gawk gettext git \
+            libncurses-dev libssl-dev python3-setuptools rsync unzip \
+            wget zlib1g-dev zstd
 
       - name: Get SDK filename
         id: get-sdk
         run: |
+          set -euo pipefail
           SDK_URL="https://archive.openwrt.org/releases/${VERSION}/targets/${TARGET}/${SUBTARGET}/"
-          echo "SDK_URL=$SDK_URL" | tee -a $GITHUB_ENV
-          SDK_FILE=$(curl -s "$SDK_URL" | grep -oE 'openwrt-sdk-[^"<>]+\.tar\.zst' | head -n 1)
-          echo "SDK_FILE=$SDK_FILE" | tee -a $GITHUB_ENV
-          echo "filename=$SDK_FILE" >> $GITHUB_OUTPUT
+          SDK_FILE=$(curl -fsSL "$SDK_URL" | grep -oE 'openwrt-sdk-[^"<>]+\.tar\.zst' | head -n 1)
+          if [ -z "$SDK_FILE" ]; then
+            echo "Failed to find OpenWrt SDK archive at $SDK_URL" >&2
+            exit 1
+          fi
+          echo "SDK_URL=$SDK_URL" >> "$GITHUB_ENV"
+          echo "SDK_FILE=$SDK_FILE" >> "$GITHUB_ENV"
+          echo "filename=$SDK_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Cache OpenWrt SDK archive
         id: cache-sdk
         uses: actions/cache@v4
         with:
-          path: ${{ steps.get-sdk.outputs.filename }}
+          path: ${{ runner.temp }}/${{ steps.get-sdk.outputs.filename }}
           key: openwrt-sdk-${{ steps.get-sdk.outputs.filename }}
 
       - name: Download OpenWrt SDK
         if: steps.cache-sdk.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
         run: |
-          echo "Downloading $SDK_FILE from $SDK_URL"
-          wget -q "${SDK_URL}${{ steps.get-sdk.outputs.filename }}"
-          curl -s "${SDK_URL}sha256sums" | grep "${{ steps.get-sdk.outputs.filename }}" | sha256sum -c -
+          set -euo pipefail
+          echo "Downloading ${SDK_FILE} from ${SDK_URL}"
+          wget -q "${SDK_URL}${SDK_FILE}"
+          curl -fsSL "${SDK_URL}sha256sums" | grep -F "${SDK_FILE}" | sha256sum -c -
 
       - name: Extract OpenWrt SDK
         run: |
-          echo "Extracting SDK..."
-          tar --zstd -xf "${{ steps.get-sdk.outputs.filename }}"
-          mv openwrt-sdk-* sdk
+          mkdir -p "${SDK_DIR}"
+          tar --zstd -xf "${{ runner.temp }}/${SDK_FILE}" -C "${SDK_DIR}" --strip-components=1
 
       - name: Cache SDK feeds and dl
         id: cache-feeds
         uses: actions/cache@v4
         with:
           path: |
-            sdk/feeds
-            sdk/dl
-          key: openwrt-feeds-${{ steps.get-sdk.outputs.filename }}-${{ hashFiles('sdk/feeds.conf.default') }}
+            ${{ runner.temp }}/sdk/feeds
+            ${{ runner.temp }}/sdk/dl
+          key: openwrt-feeds-${{ steps.get-sdk.outputs.filename }}-${{ hashFiles(format('{0}/sdk/feeds.conf.default', runner.temp)) }}
           restore-keys: |
             openwrt-feeds-${{ steps.get-sdk.outputs.filename }}-
 
-      - name: Update feeds and compile
-        working-directory: sdk
+      - name: Update feeds and install package
+        working-directory: ${{ runner.temp }}/sdk
         run: |
+          set -euo pipefail
           sed \
             -e 's,https://git.openwrt.org/feed/,https://github.com/openwrt/,' \
             -e 's,https://git.openwrt.org/openwrt/,https://github.com/openwrt/,' \
             -e 's,https://git.openwrt.org/project/,https://github.com/openwrt/,' \
             feeds.conf.default > feeds.conf
-
           echo "src-link local ${{ github.workspace }}" >> feeds.conf
           cat feeds.conf
-
           if [ "${{ steps.cache-feeds.outputs.cache-hit }}" != "true" ]; then
             ./scripts/feeds update -a
+          else
+            ./scripts/feeds update local
           fi
-          ./scripts/feeds install -p local -f ${PKG_NAME}
-
-      - name: Cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: openwrt-ccache-${{ steps.get-sdk.outputs.filename }}-${{ github.sha }}
-          restore-keys: |
-            openwrt-ccache-${{ steps.get-sdk.outputs.filename }}-
+          ./scripts/feeds install -p local -f "${PKG_NAME}"
 
       - name: Prepare build and compile
-        working-directory: sdk
+        working-directory: ${{ runner.temp }}/sdk
         run: |
+          set -euo pipefail
           make defconfig
-          make package/${PKG_NAME/download
+          make package/${PKG_NAME}/download
           make package/${PKG_NAME}/compile
 
       - name: Collect APK packages
-        working-directory: sdk
+        working-directory: ${{ runner.temp }}/sdk
         run: |
+          set -euo pipefail
           mkdir -p "${{ github.workspace }}/apk-output"
           find bin/packages -type f -name '*ptb*.apk' -exec cp -v {} "${{ github.workspace }}/apk-output/" \;
           ls -lh "${{ github.workspace }}/apk-output"
-          releasetag=$(grep '^PKG_VERSION' ${{ github.workspace }}/${PKG_NAME}/Makefile | cut -d'=' -f2)
-          echo "RELEASE_TAG=v$releasetag" | tee -a $GITHUB_ENV
+          if ! compgen -G "${{ github.workspace }}/apk-output/*.apk" > /dev/null; then
+            echo "No APK packages were generated!" >&2
+            exit 1
+          fi
+          releasetag=$(grep '^PKG_VERSION' "${{ github.workspace }}/${PKG_NAME}/Makefile" | cut -d'=' -f2 | tr -d '[:space:]')
+          echo "RELEASE_TAG=v${releasetag}" >> "$GITHUB_ENV"
 
       - name: Release artifacts
         uses: ncipollo/release-action@v1
